@@ -17,13 +17,17 @@ class MMR_OT_Pose_Asset_Save(bpy.types.Operator):
         except (ValueError, RuntimeError, OSError, KeyError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
-        context.scene.mmr_property.pose_asset_category = self.category
+        settings = assets.pose_settings(context)
+        if settings is not None:
+            settings.pose_asset_category = self.category
         refresh_browsers(context)
         self.report({'INFO'}, '已保存姿势资产: ' + str(path))
         return {'FINISHED'}
 
     def invoke(self, context, event):
-        self.category = context.scene.mmr_property.pose_asset_category
+        settings = assets.pose_settings(context)
+        if settings is not None:
+            self.category = settings.pose_asset_category
         return context.window_manager.invoke_props_dialog(self)
 
 

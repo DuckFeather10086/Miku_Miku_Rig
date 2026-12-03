@@ -19,8 +19,16 @@ TRANSLATIONS = {'Center', 'Groove', 'torso', 'hips', 'chest'}
 FOLLOW_PROPS = {'FK_limb_follow', 'neck_follow', 'head_follow', 'torso_parent', 'finger_curve'}
 
 
+def pose_settings(context):
+    scene = getattr(context, 'scene', None)
+    if scene is None:
+        return None
+    return getattr(scene, 'cs_pose', None) or getattr(scene, 'mmr_property', None)
+
+
 def library_directory(context):
-    configured = context.scene.mmr_property.pose_asset_directory.strip()
+    settings = pose_settings(context)
+    configured = settings.pose_asset_directory.strip() if settings is not None else ''
     if configured:
         return Path(bpy.path.abspath(configured)).resolve()
     library = context.preferences.filepaths.asset_libraries.get(LIBRARY_NAME)

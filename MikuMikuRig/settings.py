@@ -1,21 +1,12 @@
-# MikuMikuRig settings: Scene property group and addon preferences
-import os
+# MikuMikuRig settings: Scene property group
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
 
 def _get_rig_preset_items(self, context):
     """Lazy import to avoid circular dependency."""
     from . import rig
     return rig.preset.get_rig_preset_item(self, context)
-
-
-
-
-def get_pose_library_default_directory():
-    """Default pose library directory under addon."""
-    addon_dir = os.path.dirname(os.path.realpath(__file__))
-    return os.path.join(addon_dir, "pose_library")
 
 
 class MMR_property(bpy.types.PropertyGroup):
@@ -37,27 +28,15 @@ class MMR_property(bpy.types.PropertyGroup):
     extra_options1: BoolProperty(default=False, description="高级选项")
     extra_options2: BoolProperty(default=False, description="高级选项")
     debug: BoolProperty(default=False, description="Debug")
-    mass_multiply_rate: FloatProperty(default=12.5, description="刚体质量倍率", min=0)  # kept until physics/extra cleanup
-    capsule_scale: FloatProperty(name="Capsule scale", default=1.0, min=0.1, max=5.0)
-    capsule_add_rigid_body: BoolProperty(name="Add Rigid Body", default=False)
 
     # Native pose assets live outside the extension installation directory.
-    pose_asset_directory: StringProperty(name="姿势资产目录", subtype='DIR_PATH', default="",
-        description="留空使用全局 MMR Poses 资产库；保存时自动注册")
-    pose_asset_category: StringProperty(name="分类", default="通用姿势")
-
-    # Pose library
-    pose_lib_directory: StringProperty(
-        name="Pose library directory",
-        description="Directory for saving/loading pose library (JSONL)",
-        default="",
+    pose_asset_directory: StringProperty(
+        name="姿势资产目录",
         subtype='DIR_PATH',
+        default="",
+        description="留空使用全局 MMR Poses 资产库；保存时自动注册",
     )
-    pose_save_sync_ik_fk: BoolProperty(
-        name="Sync FK/IK before save",
-        description="When saving a pose, sync the active limb (FK/IK) so both represent the same pose, then save",
-        default=True,
-    )
+    pose_asset_category: StringProperty(name="分类", default="通用姿势")
 
 
 _classes = (MMR_property,)

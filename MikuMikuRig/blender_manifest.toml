@@ -3,7 +3,7 @@
 schema_version = "1.0.0"
 
 id = "miku_miku_rig"
-version = "0.6.0"
+version = "0.7.0"
 name = "MikuMikuRig"
 tagline = "Rigify controllers for humanoid armatures and MMD-style rigs"
 maintainer = "William <https://github.com/958261649/Miku_Miku_Rig>"

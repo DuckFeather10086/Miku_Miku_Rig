@@ -1,15 +1,16 @@
-# Pose library: save/load Rigify poses as JSONL
+"""Native official Asset Browser FK pose assets for MMR / Character Studio."""
 import bpy
 
-from . import operators
 from . import panels
 from . import asset_operators
 
+_DEFAULT_CATEGORY = panels.MMR_PT_Pose_Assets.bl_category
+_DEFAULT_ORDER = getattr(panels.MMR_PT_Pose_Assets, 'bl_order', 0)
 
-def register():
-    for cls in operators.Class_list:
-        bpy.utils.register_class(cls)
-    bpy.utils.register_class(panels.MMR_PT_Pose_Library)
+
+def register(category=None, order=None):
+    panels.MMR_PT_Pose_Assets.bl_category = category or _DEFAULT_CATEGORY
+    panels.MMR_PT_Pose_Assets.bl_order = _DEFAULT_ORDER if order is None else order
     for cls in asset_operators.CLASSES:
         bpy.utils.register_class(cls)
     bpy.utils.register_class(panels.MMR_PT_Pose_Assets)
@@ -23,6 +24,5 @@ def unregister():
     bpy.utils.unregister_class(panels.MMR_PT_Pose_Assets)
     for cls in reversed(asset_operators.CLASSES):
         bpy.utils.unregister_class(cls)
-    bpy.utils.unregister_class(panels.MMR_PT_Pose_Library)
-    for cls in reversed(operators.Class_list):
-        bpy.utils.unregister_class(cls)
+    panels.MMR_PT_Pose_Assets.bl_category = _DEFAULT_CATEGORY
+    panels.MMR_PT_Pose_Assets.bl_order = _DEFAULT_ORDER
