@@ -33,9 +33,16 @@ _FONT_5X7: dict[str, tuple[str, ...]] = {
     "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
     "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
     "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "0": ("01110", "10011", "10101", "10101", "11001", "10001", "01110"),
     "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
     "2": ("01110", "10001", "00001", "00110", "01000", "10000", "11111"),
     "3": ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+    "4": ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+    "5": ("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
+    "6": ("01110", "10000", "11110", "10001", "10001", "10001", "01110"),
+    "7": ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
+    "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+    "9": ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
     "_": ("00000", "00000", "00000", "00000", "00000", "00000", "11111"),
 }
 
@@ -458,3 +465,231 @@ def render_views(
             bpy.data.materials.remove(mat)
         for cam_d in created_cams:
             bpy.data.cameras.remove(cam_d)
+
+
+def render_contact_sheet(
+    context,
+    rig,
+    out_png: Path,
+    *,
+    frames: list[int] | None = None,
+    view: str = "front",
+    tile_size: int = 384,
+    cols: int = 3,
+    annotate: bool = False,
+    bg_rgba: tuple[float, float, float, float] = (0.14, 0.16, 0.20, 1.0),
+) -> dict:
+    """Render a multi-frame contact sheet with fixed world framing for motion inspection."""
+    import math
+
+    if view not in _VIEW_DIRS:
+        raise ValueError(f"Unknown preview view {view!r}; expected one of {tuple(_VIEW_DIRS)}")
+    tile_size = max(128, min(1024, int(tile_size)))
+    cols = max(1, min(6, int(cols)))
+
+    scene = context.scene
+    if not frames:
+        f0, f1 = int(scene.frame_start), int(scene.frame_end)
+        if f1 <= f0:
+            frames = [f0]
+        else:
+            count = min(9, f1 - f0 + 1)
+            frames = sorted({int(round(f0 + (f1 - f0) * i / max(1, count - 1))) for i in range(count)})
+    else:
+        frames = [int(f) for f in frames]
+
+    out_png = Path(out_png).resolve()
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    orig_frame = int(scene.frame_current)
+    nodes = core.resolve_nodes(rig)
+    source_meshes = _collect_preview_meshes(rig)
+
+    # Pass 1: shared world bounding box across all sampled frames for rock-steady framing
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for f in frames:
+        scene.frame_set(f)
+        context.view_layer.update()
+        deps = context.evaluated_depsgraph_get()
+        mw = rig.matrix_world
+        for spec in nodes.values():
+            pb = rig.pose.bones[spec["bone"]]
+            for pt in (mw @ pb.head, mw @ pb.tail):
+                lo = Vector(map(min, lo, pt))
+                hi = Vector(map(max, hi, pt))
+        for obj in source_meshes:
+            ev = obj.evaluated_get(deps)
+            for c in ev.bound_box:
+                w = ev.matrix_world @ Vector(c)
+                lo = Vector(map(min, lo, w))
+                hi = Vector(map(max, hi, w))
+
+    center = (lo + hi) * 0.5
+    span = max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, 0.5)
+    ortho_scale = span * 1.32
+    dist = max(span * 3.0, 2.0)
+
+    n_tiles = len(frames)
+    rows = max(1, math.ceil(n_tiles / cols))
+    sep = 3
+    sheet_w = cols * tile_size + (cols - 1) * sep
+    sheet_h = rows * tile_size + (rows - 1) * sep
+    sheet = np.zeros((sheet_h, sheet_w, 4), dtype=np.float32)
+    sheet[:] = (0.06, 0.07, 0.09, 1.0)
+    tile_tmp = out_png.with_suffix(".tile.tmp.png")
+
+    try:
+        for idx, f in enumerate(frames):
+            scene.frame_set(f)
+            context.view_layer.update()
+            deps = context.evaluated_depsgraph_get()
+
+            temp_scene = bpy.data.scenes.new("Picker Sheet Tile (temporary)")
+            created_objects, created_meshes, created_mats, created_cams = [], [], [], []
+            try:
+                temp_scene.render.engine = "BLENDER_EEVEE"
+                temp_scene.render.resolution_x = tile_size
+                temp_scene.render.resolution_y = tile_size
+                temp_scene.render.resolution_percentage = 100
+                temp_scene.render.image_settings.file_format = "PNG"
+                temp_scene.render.film_transparent = True
+                temp_scene.view_settings.view_transform = "Standard"
+
+                if source_meshes:
+                    notes_dummy: list[str] = []
+                    for obj in source_meshes:
+                        ev = obj.evaluated_get(deps)
+                        mesh = bpy.data.meshes.new_from_object(ev, depsgraph=deps)
+                        created_meshes.append(mesh)
+                        copy = bpy.data.objects.new(obj.name + " _pk_tile", mesh)
+                        created_objects.append(copy)
+                        copy.matrix_world = ev.matrix_world
+                        temp_scene.collection.objects.link(copy)
+                        originals = list(mesh.materials) or [None]
+                        mesh.materials.clear()
+                        for orig in originals:
+                            mesh.materials.append(_make_unlit_material(orig, created_mats, notes_dummy))
+                else:
+                    proxy_mesh = _build_rig_proxy_mesh(rig)
+                    created_meshes.append(proxy_mesh)
+                    proxy_obj = bpy.data.objects.new("_picker_tile_proxy", proxy_mesh)
+                    created_objects.append(proxy_obj)
+                    temp_scene.collection.objects.link(proxy_obj)
+                    proxy_mesh.materials.append(_make_proxy_material(created_mats))
+
+                cam_d = bpy.data.cameras.new("_picker_tile_cam")
+                created_cams.append(cam_d)
+                cam_d.type = "ORTHO"
+                cam_d.ortho_scale = ortho_scale
+                cam_d.clip_start = 0.01
+                cam_d.clip_end = max(100.0, dist * 4.0)
+                cam = bpy.data.objects.new("_picker_tile_cam", cam_d)
+                created_objects.append(cam)
+                temp_scene.collection.objects.link(cam)
+                temp_scene.camera = cam
+                cam.location = center + _VIEW_DIRS[view] * dist
+                cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
+                temp_scene.view_layers[0].update()
+
+                temp_scene.render.filepath = str(tile_tmp)
+                bpy.ops.render.render(write_still=True, scene=temp_scene.name)
+
+                if annotate:
+                    state = core.inspect(rig, compact=True)
+                    mw = rig.matrix_world
+                    items = []
+                    for nid, cinfo in state["controls"].items():
+                        if not cinfo["active"]:
+                            continue
+                        spec = nodes[nid]
+                        co_ndc = world_to_camera_view(temp_scene, cam, mw @ rig.pose.bones[spec["bone"]].head)
+                        if 0.0 <= co_ndc.x <= 1.0 and 0.0 <= co_ndc.y <= 1.0:
+                            role = spec["mode_role"]
+                            col = (0.20, 0.88, 1.00, 1.0) if role in ("IK", "IK_POLE") else (
+                                (1.00, 0.72, 0.22, 1.0) if role == "FK" else (0.45, 0.96, 0.55, 1.0)
+                            )
+                            items.append({"id": nid, "tag": spec["tag"], "px": (co_ndc.x * tile_size, co_ndc.y * tile_size), "color": col})
+                    _annotate_png(tile_tmp, items, bg_rgba=bg_rgba)
+                else:
+                    _annotate_png(tile_tmp, [], bg_rgba=bg_rgba)
+
+                t_img = bpy.data.images.load(str(tile_tmp), check_existing=False)
+                try:
+                    tbuf = np.array(t_img.pixels[:], dtype=np.float32).reshape((tile_size, tile_size, 4))
+                finally:
+                    bpy.data.images.remove(t_img)
+                _draw_tag(tbuf, 8, tile_size - 15, f"F{f:03d}", (0.95, 0.97, 1.0, 1.0))
+
+                r = idx // cols
+                c = idx % cols
+                y0 = (rows - 1 - r) * (tile_size + sep)
+                x0 = c * (tile_size + sep)
+                sheet[y0:y0 + tile_size, x0:x0 + tile_size] = tbuf
+            finally:
+                bpy.data.scenes.remove(temp_scene)
+                for obj in created_objects:
+                    bpy.data.objects.remove(obj, do_unlink=True)
+                for mesh in created_meshes:
+                    bpy.data.meshes.remove(mesh)
+                for mat in created_mats:
+                    bpy.data.materials.remove(mat)
+                for cam_d in created_cams:
+                    bpy.data.cameras.remove(cam_d)
+
+        out_img = bpy.data.images.new("_picker_contact_sheet", width=sheet_w, height=sheet_h, alpha=True)
+        try:
+            out_img.pixels[:] = sheet.ravel().tolist()
+            out_img.filepath_raw = str(out_png)
+            out_img.file_format = "PNG"
+            out_img.save()
+        finally:
+            bpy.data.images.remove(out_img)
+    finally:
+        if tile_tmp.is_file():
+            tile_tmp.unlink()
+        scene.frame_set(orig_frame)
+        context.view_layer.update()
+
+    return {
+        "image": str(out_png),
+        "view": view,
+        "frames": frames,
+        "grid": [rows, cols],
+        "tile_size": tile_size,
+    }
+
+
+def render_for_dispatch(context, rig, out_dir: Path, request: dict, result: dict) -> dict:
+    """Unified preview helper shared by batch.py and live_bridge.py."""
+    if result.get("action") == "animate" or request.get("preview_frames"):
+        views = tuple(request.get("views") or ("front",))
+        frames = request.get("preview_frames")
+        tile_size = int(request.get("tile_size", 384))
+        cols = int(request.get("cols", 3))
+        annotate = bool(request.get("annotate", False))
+        sheets: dict[str, str] = {}
+        last_meta: dict = {}
+        for v in views:
+            png_path = Path(out_dir) / f"contact_sheet_{v}.png"
+            last_meta = render_contact_sheet(
+                context,
+                rig,
+                png_path,
+                frames=frames,
+                view=v,
+                tile_size=tile_size,
+                cols=cols,
+                annotate=annotate,
+            )
+            sheets[v] = str(png_path)
+        return {
+            "kind": "contact_sheet",
+            "sheets": sheets,
+            "frames": last_meta.get("frames", []),
+            "grid": last_meta.get("grid", []),
+        }
+
+    views = tuple(request.get("views") or ("front", "side"))
+    size = int(request.get("size", 640))
+    annotate = bool(request.get("annotate", True))
+    return render_views(context, rig, out_dir, views=views, size=size, annotate=annotate)

@@ -67,11 +67,13 @@ class MMR_PT_Picker(bpy.types.Panel):
         op_mir.direction = "L_to_R"
 
         ai_box = layout.box()
-        ai_box.label(text="AI 姿态 JSON 往返", icon="TEXT")
+        ai_box.label(text="AI 姿态 / 动画 JSON 往返", icon="TEXT")
         settings = getattr(context.scene, "mmr_picker", None)
         if settings is not None:
             ai_box.prop(settings, "ai_goal", text="")
-        ai_box.operator("mmr_picker.copy_prompt", icon="COPYDOWN")
+        row_p = ai_box.row(align=True)
+        row_p.operator("mmr_picker.copy_prompt", text="复制姿态", icon="COPYDOWN")
+        row_p.operator("mmr_picker.copy_animate_prompt", text="复制动画", icon="ACTION")
         ai_box.operator("mmr_picker.paste_json", icon="PASTEDOWN")
         row2 = ai_box.row(align=True)
         sub = row2.row(align=True)

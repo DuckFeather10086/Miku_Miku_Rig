@@ -43,14 +43,9 @@ def main():
     rig = core.find_rig(bpy.context, request.get("rig"))
 
     if request.get("preview", True):
-        views = request.get("views") or ("front", "side")
-        size = int(request.get("size", 640))
-        annotate = bool(request.get("annotate", True))
-        result["preview"] = preview.render_views(
-            bpy.context, rig, directory, views=views, size=size, annotate=annotate
-        )
+        result["preview"] = preview.render_for_dispatch(bpy.context, rig, directory, request, result)
 
-    if result["action"] in ("apply", "restore") and request.get("save_blend", True):
+    if result["action"] in ("apply", "restore", "animate") and request.get("save_blend", True):
         bpy.ops.wm.save_as_mainfile(filepath=str(out_blend))
         result["blend"] = str(out_blend)
 

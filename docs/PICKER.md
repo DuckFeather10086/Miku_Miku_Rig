@@ -60,12 +60,41 @@
 
 ### 接入模式（Option C）
 
-1. **Headless 批处理**：`MikuMikuRig/picker/batch.py --request request.json`（或通过 `blenderDazPipeline` MCP 工具 `mmr_pose(..., live=False)`），输出带 Set-of-Mark 节点标签的 `front.png`/`side.png` 与新 `character.blend`。
-2. **活体 Blender 实时连接**：`mmr_pose(..., live=True)` 通过 `MikuMikuRig/picker/live_bridge.py` 连接已打开的 `blender_mcp_addon`（默认 `127.0.0.1:9876`），直接修改当前场景、压入 Undo 历史并立即刷新 3D 视口 2D HUD。
+1. **Headless 批处理**：`MikuMikuRig/picker/batch.py --request request.json`（或通过 `blenderDazPipeline` MCP 工具 `mmr_pose(..., live=False)` / `mmr_animate(..., live=False)`），输出带 Set-of-Mark 节点标签的 `front.png`/`side.png`、动作分解拼图 `contact_sheet_*.png` 与新 `character.blend`。
+2. **活体 Blender 实时连接**：`mmr_pose(..., live=True)` / `mmr_animate(..., live=True)` 通过 `MikuMikuRig/picker/live_bridge.py` 连接已打开的 `blender_mcp_addon`（默认 `127.0.0.1:9876`），直接修改当前场景、压入 Undo 历史并立即刷新 3D 视口 2D HUD。
 
 ---
 
-## 3. 3D 视口 2D 悬浮 HUD（路线 1）
+## 3. 多帧关键帧动画（`action="animate"` / `mmr_animate`）
+
+支持 AI 直接以纯 JSON 编排时间轴动画（原生写入 Blender 5.3 Layered Action / Slot）：
+
+```json
+{
+  "action": "animate",
+  "action_name": "IdleWave",
+  "fps": 30,
+  "interpolation": "BEZIER",
+  "loop": true,
+  "frame_start": 1,
+  "frame_end": 45,
+  "keyframes": [
+    {"frame": 1, "modes": {"arm_L": "IK", "leg_L": "IK", "leg_R": "IK"}, "controls": {"torso": {"loc_char_m": [0, 0, 0]}}, "expressions": {"Smile": 0.1}},
+    {"frame": 15, "controls": {"torso": {"loc_char_m": [0, 0.04, -0.14]}, "hand_ik_L": {"loc_char_m": [0.12, -0.28, 0.35]}}, "expressions": {"Smile": 0.85}},
+    {"frame": 30, "modes": {"arm_L": "FK"}, "controls": {"upper_arm_fk_L": {"delta_rot_char_deg": [0, -18, 22]}, "forearm_fk_L": {"bend_deg": 85}}},
+    {"frame": 45, "copy_frame": 1}
+  ]
+}
+```
+
+- **中途 IK↔FK 无跳变切换**：检测到某帧切换肢体模式时，自动在 `frame - 1` 插入 `CONSTANT` 锁定帧并在 `frame` 无缝吸附后双侧插帧。
+- **循环闭合**：支持 `"copy_frame": 1` 或 `"loop": true`（自动将首帧精确复制至 `frame_end`）。
+- **表情联动 K 帧**：自动识别场景内 `mmd_expression_schema` 控制器，在同一帧同步写入表情与视线关键帧。
+- **Contact Sheet 预览**：`preview.render_contact_sheet` 使用跨帧统一世界包围盒渲染多格动作分解拼图（`F001`, `F008`, ...），便于多模态 AI 检查重心、步态防滑与曲线过渡。
+
+---
+
+## 4. 3D 视口 2D 悬浮 HUD（路线 1）
 
 在 N 面板点击 **打开 2D 悬浮 Picker HUD**：
 

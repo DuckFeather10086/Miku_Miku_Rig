@@ -40,17 +40,13 @@ _res = _picker.core.dispatch(bpy.context, _REQ)
 _rig = _picker.core.find_rig(bpy.context, _REQ.get("rig"))
 
 if _REQ.get("preview") and _REQ.get("preview_dir"):
-    _views = _REQ.get("views") or ("front", "side")
-    _size = int(_REQ.get("size", 640))
-    _annotate = bool(_REQ.get("annotate", True))
-    _res["preview"] = _picker.preview.render_views(
-        bpy.context, _rig, Path(_REQ["preview_dir"]),
-        views=_views, size=_size, annotate=_annotate,
+    _res["preview"] = _picker.preview.render_for_dispatch(
+        bpy.context, _rig, Path(_REQ["preview_dir"]), _REQ, _res,
     )
 
-if _res.get("action") in ("apply", "restore"):
+if _res.get("action") in ("apply", "restore", "animate"):
     try:
-        bpy.ops.ed.undo_push(message="MMR Picker AI Pose")
+        bpy.ops.ed.undo_push(message="MMR Picker AI Pose/Anim")
     except Exception:
         pass
 

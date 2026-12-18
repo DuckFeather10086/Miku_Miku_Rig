@@ -80,6 +80,15 @@ class TestRoundtripParser(unittest.TestCase):
         fenced = f"```json\n{raw}\n```"
         self.assertEqual(roundtrip.parse_reply(fenced), parsed)
 
+        anim_raw = (
+            '{"action": "animate", "fps": 30, "interpolation": "BEZIER", '
+            '"keyframes": [{"frame": 1, "controls": {"torso": {"loc_char_m": [0, 0, 0]}}}, '
+            '{"frame": 20, "copy_frame": 1}]}'
+        )
+        anim_parsed = roundtrip.parse_reply(anim_raw)
+        self.assertEqual(anim_parsed["action"], "animate")
+        self.assertEqual(len(anim_parsed["keyframes"]), 2)
+
     def test_reject_duplicate_or_unknown_keys(self):
         with self.assertRaises(ValueError):
             roundtrip.parse_reply('{"controls": {}, "controls": {}}')
@@ -119,13 +128,13 @@ class TestLiveBridge(unittest.TestCase):
         t.start()
         try:
             res = live_bridge.send_live_request(
-                {"action": "inspect"}, host="127.0.0.1", port=port, timeout=5.0
+                {"action": "animate", "keyframes": [{"frame": 1}]}, host="127.0.0.1", port=port, timeout=5.0
             )
             self.assertEqual(res["action"], "inspect")
             self.assertEqual(res["state"]["rig"], "MockRig")
             self.assertEqual(received[0]["type"], "execute")
             self.assertTrue(received[0]["strict_json"])
-            self.assertIn("inspect", received[0]["code"])
+            self.assertIn("animate", received[0]["code"])
         finally:
             srv.close()
 

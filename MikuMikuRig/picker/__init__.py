@@ -5,7 +5,7 @@ from __future__ import annotations
 import bpy
 from bpy.props import PointerProperty
 
-from . import core, hud, ik_fk, operators, panels, preview, roundtrip, schema
+from . import animate, core, hud, ik_fk, operators, panels, preview, roundtrip, schema
 
 _DEFAULT_CATEGORY = panels.MMR_PT_Picker.bl_category
 _DEFAULT_ORDER = getattr(panels.MMR_PT_Picker, "bl_order", 0)
@@ -40,6 +40,7 @@ def unregister():
 
 
 __all__ = (
+    "animate",
     "core",
     "hud",
     "ik_fk",

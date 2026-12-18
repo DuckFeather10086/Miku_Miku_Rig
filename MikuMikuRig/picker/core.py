@@ -610,11 +610,20 @@ def dispatch(context, request: dict) -> dict:
     rig = find_rig(context, request.get("rig"))
     action = request.get("action")
     if action is None:
-        mutation_keys = {"reset", "modes", "pole_vectors", "controls", "mirror", "select"}
-        action = "apply" if any(k in request and request[k] is not None for k in mutation_keys) else "inspect"
+        if "keyframes" in request and request["keyframes"] is not None:
+            action = "animate"
+        else:
+            mutation_keys = {"reset", "modes", "pole_vectors", "controls", "mirror", "select"}
+            action = "apply" if any(k in request and request[k] is not None for k in mutation_keys) else "inspect"
 
     if action == "inspect":
         return {"action": "inspect", "state": inspect(rig)}
+    if action == "inspect_timeline":
+        from . import animate
+        return animate.inspect_timeline(context, rig)
+    if action == "animate":
+        from . import animate
+        return animate.animate(context, rig, request)
     if action == "restore":
         res = restore_previous(context, rig)
         return {"action": "restore", **res}
@@ -622,4 +631,4 @@ def dispatch(context, request: dict) -> dict:
         payload = {k: v for k, v in request.items() if k not in {"action", "rig", "preview", "annotate", "views", "size", "save_blend", "preview_dir"}}
         res = apply(context, rig, payload)
         return {"action": "apply", **res}
-    raise PickerError(f"Unknown action {action!r}; expected inspect, apply, or restore")
+    raise PickerError(f"Unknown action {action!r}; expected inspect, inspect_timeline, apply, animate, or restore")

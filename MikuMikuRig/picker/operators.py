@@ -128,7 +128,7 @@ class MMR_OT_picker_apply_json(bpy.types.Operator):
 
 class MMR_OT_picker_copy_prompt(bpy.types.Operator):
     bl_idname = "mmr_picker.copy_prompt"
-    bl_label = "1 复制姿态 Prompt"
+    bl_label = "复制姿态 Prompt"
 
     def execute(self, context):
         try:
@@ -143,9 +143,26 @@ class MMR_OT_picker_copy_prompt(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+class MMR_OT_picker_copy_animate_prompt(bpy.types.Operator):
+    bl_idname = "mmr_picker.copy_animate_prompt"
+    bl_label = "复制动画 Prompt"
+
+    def execute(self, context):
+        try:
+            rig = core.find_rig(context)
+            settings = getattr(context.scene, "mmr_picker", None)
+            goal = settings.ai_goal if settings is not None else ""
+            context.window_manager.clipboard = roundtrip.build_animate_prompt(rig, goal)
+            self.report({"INFO"}, "已复制动画 K 帧 Prompt 到剪贴板")
+            return {"FINISHED"}
+        except Exception as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+
+
 class MMR_OT_picker_paste_json(bpy.types.Operator):
     bl_idname = "mmr_picker.paste_json"
-    bl_label = "2 粘贴 JSON 并应用"
+    bl_label = "粘贴 JSON 并应用"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -155,8 +172,11 @@ class MMR_OT_picker_paste_json(bpy.types.Operator):
             if not text.strip():
                 raise ValueError("剪贴板为空")
             res = roundtrip.apply_reply(context, rig, text)
-            n_warn = len(res["warnings"])
-            msg = f"已应用 {len(res['applied_controls'])} 个控制器" + (f"（{n_warn} 条告警）" if n_warn else "")
+            n_warn = len(res.get("warnings", []))
+            if res.get("action") == "animate":
+                msg = f"已写入 {len(res.get('keyframe_frames', []))} 个关键帧" + (f"（{n_warn} 条告警）" if n_warn else "")
+            else:
+                msg = f"已应用 {len(res.get('applied_controls', []))} 个控制器" + (f"（{n_warn} 条告警）" if n_warn else "")
             self.report({"INFO"}, msg)
             return {"FINISHED"}
         except Exception as exc:
@@ -204,6 +224,7 @@ CLASSES = (
     MMR_OT_picker_mirror,
     MMR_OT_picker_apply_json,
     MMR_OT_picker_copy_prompt,
+    MMR_OT_picker_copy_animate_prompt,
     MMR_OT_picker_paste_json,
     MMR_OT_picker_restore_previous,
     MMR_OT_picker_copy_inspect,
