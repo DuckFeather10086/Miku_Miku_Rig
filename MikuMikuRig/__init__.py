@@ -75,12 +75,13 @@ _builder_panels = (MikuMikuRig_1, rig.preset.MMR_Arm_Panel, MikuMikuRig_2)
 _saved_panel_state = {}
 
 def _standalone_modules():
-    from . import pose_lib
+    from . import picker, pose_lib
     return (
         base,
         settings,
         rig,
         pose_lib,
+        picker,
         mmr_operators,
     )
 
